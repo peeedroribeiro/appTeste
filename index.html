@@ -691,7 +691,7 @@ function desenho(){
     c.onpointerdown=e=>{
       if(pts)return;
       id=e.pointerId;c.setPointerCapture(id);pts=[pos(e)];
-      msg.textContent="Desenhando... solte para terminar.";
+      msg.textContent="Desenhe um círculo num traço só. O risco fica invisível!";
     };
     c.onpointermove=e=>{if(pts&&e.pointerId===id)pts.push(pos(e))};
     c.onpointercancel=()=>{pts=null;msg.textContent="O toque falhou. Tente de novo."};
