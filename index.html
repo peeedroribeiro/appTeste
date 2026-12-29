@@ -30,7 +30,6 @@ button:disabled{opacity:.45}
 .pop b{animation:pop .5s}
 @keyframes pop{50%{transform:scale(1.35) rotate(8deg)}}
 p{text-align:center}
-.zoo{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem;font-size:2rem}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:0 .5rem}
 .chimp{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem}
 .chimp button{aspect-ratio:1;min-width:0;padding:0;margin:0;font-size:1.5rem}
@@ -43,6 +42,24 @@ button,.half{touch-action:manipulation;user-select:none;-webkit-user-select:none
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
 .grid button{height:9rem;opacity:.45}
 .grid button.on{opacity:1;border-color:#fff}
+.pad{display:block;width:100%;aspect-ratio:1;background:var(--card);border-radius:1rem;margin:.6rem auto;user-select:none;-webkit-user-select:none}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;overflow-wrap:anywhere;text-align:center}
+.zoo{position:fixed;inset:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);background:var(--bg);overflow:hidden}
+.zoo span{position:absolute;line-height:1}
+.party{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.5rem;background:rgba(36,16,79,.94);text-align:center;padding:1rem;overflow:hidden;overflow-wrap:anywhere}
+.party b{font-size:8rem;line-height:1.2;animation:jump .7s ease-in-out infinite alternate}
+.party h2{font-size:2rem;margin:0;animation:enter .6s both}
+.confete{position:fixed;top:-2rem;z-index:10;pointer-events:none;animation:fall linear forwards}
+.place{text-align:center;background:var(--card);border-radius:1rem;padding:.8rem;margin:.6rem 0;overflow-wrap:anywhere;animation:enter .6s both}
+.place b{display:block;font-size:3.5rem;line-height:1.2}
+.row.new{animation:enter .5s both}
+.p3{background:#8a4b20;border:3px solid #e39a5b;font-size:1.2rem}
+.p2{background:#5d6678;border:3px solid #dfe6f3;font-size:1.4rem}
+.p1{background:var(--hi);color:var(--ink);border:4px solid #fff;font-size:1.8rem;font-weight:700}
+.p1 b{font-size:6rem;animation:jump .7s ease-in-out infinite alternate}
+@keyframes jump{from{transform:translateY(.4rem) rotate(-8deg)}to{transform:translateY(-1rem) rotate(8deg) scale(1.1)}}
+@keyframes enter{0%{opacity:0;transform:scale(.3)}70%{transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 </style>
 </head>
 <body>
@@ -55,7 +72,9 @@ const DUELOS=[
 {nome:"➗ Conta rápida",regra:"Celular entre os dois. Primeiro a acertar ganha o ponto, errou fica de fora da conta. Vence quem fizer 3.",play:conta},
 {nome:"🐒 Teste do chimpanzé",regra:"Um de cada vez: decore os números e toque nos quadrados em ordem. Depois do 1, eles se escondem.",play:chimp},
 {nome:"🥁 Mestre do ritmo",regra:"Um de cada vez: ouça as batidas e continue no mesmo ritmo depois que o som parar. O menor erro vence.",play:ritmo},
-{nome:"🐾 Quantos bichos?",regra:"Olhem os bichos por 3 segundos. Cada um chuta o total em segredo. O mais próximo vence.",play:contagem}
+{nome:"🐾 Quantos bichos?",regra:"Olhem os bichos por 3 segundos. Cada um chuta o total em segredo. O mais próximo vence.",play:contagem},
+{nome:"⭕ Desenho cego",regra:"Um de cada vez: desenhe um círculo com o dedo, num traço só, sem ver o risco. O mais redondo vence.",play:desenho},
+{nome:"🎯 Meio exato",regra:"Um de cada vez: marque o centro de 3 figuras. Quem chegar mais perto na média vence.",play:meio}
 ];
 const BICHOS=["🦁","🐸","🐼","🦊","🐵","🐷","🐯","🐨","🐙","🦄","🐔","🐺"];
 const app=document.getElementById("app");
@@ -74,6 +93,31 @@ function beep(f,t=.08,delay=0,type="square"){
 const coin=(d=0)=>{beep(988,.07,d);beep(1319,.18,d+.07)};
 const fanfare=()=>[523,659,784,1047].forEach((f,i)=>beep(f,.2,i*.12,"triangle"));
 
+function confetti(n=60){
+  const itens=["🎉","✨","⭐","🎊","🟡","🟣"];
+  for(let i=0;i<n;i++){
+    const c=document.createElement("span");
+    c.className="confete";c.textContent=itens[i%itens.length];
+    c.style.left=Math.random()*95+"vw";
+    c.style.animationDuration=1.8+Math.random()*1.8+"s";
+    c.style.animationDelay=Math.random()*.8+"s";
+    document.body.append(c);
+    setTimeout(()=>c.remove(),4500);
+  }
+}
+function celebrate(p,title){
+  const box=el("div",null,"party",null,document.body);
+  el("b",p.icon,null,null,box);
+  el("h2",p.name+" "+title,null,null,box);
+  el("span","Toque para continuar",null,null,box);
+  confetti();fanfare();
+  const born=performance.now();
+  const close=()=>box.remove();
+  // ignora o toque que acabou de encerrar o duelo
+  box.onclick=()=>{if(performance.now()-born>600)close()};
+  setTimeout(close,2800);
+}
+
 function el(tag,text,cls,click,parent=app){
   const e=document.createElement(tag);
   if(text!=null)e.textContent=text;
@@ -81,7 +125,7 @@ function el(tag,text,cls,click,parent=app){
   if(click)e.onclick=()=>{beep(440,.05);click()};
   parent.append(e);return e;
 }
-function clear(title){app.innerHTML="";scrollTo(0,0);if(title)el("h2",title)}
+function clear(title){document.querySelectorAll(".confete,.party").forEach(e=>e.remove());app.innerHTML="";scrollTo(0,0);if(title)el("h2",title)}
 function row(p,text){
   const d=el("div",null,"row");
   el("i",p.icon,null,null,d);
@@ -121,6 +165,7 @@ function setup(msg){
   [2,4,6].forEach(n=>el("button",n+" turnos",n===rounds?"op sel":"op",()=>{rounds=n;setup()}));
   el("button",players.length<3?"Adicione pelo menos 3 jogadores":"Começar o jogo",null,newGame).disabled=players.length<3;
   el("button",players.length<2?"🛝 Playground (mínimo 2 jogadores)":"🛝 Playground","op",()=>{pair=[0,1];playground()}).disabled=players.length<2;
+  el("p","versão 2");
 }
 
 function playground(){
@@ -208,8 +253,8 @@ function fight(){
 function finish(win,info){
   clear(win.icon+" "+win.name+" venceu o duelo!");
   el("p",info);
-  if(!free)return el("button","Ver placar",null,()=>result(win));
-  fanfare();
+  celebrate(win,"venceu!");
+  if(!free)return el("button",round<rounds?"Ver placar":"🏆 Ir para o resultado final",null,()=>result(win));
   el("button","Revanche",null,()=>duel.game.play());
   el("button","Voltar ao playground","op",playground);
 }
@@ -314,8 +359,18 @@ function contagem(){
   el("p","Os dois olham a tela. Eles somem em 3 segundos.");
   el("button","Mostrar",null,()=>{
     clear();
-    const box=el("div",null,"zoo");
-    for(let i=0;i<total;i++)el("span",BICHOS[Math.floor(Math.random()*BICHOS.length)],null,null,box);
+    const box=el("div",null,"zoo"),W=box.clientWidth,H=box.clientHeight,spots=[];
+    for(let i=0;i<total;i++){
+      let size=26+Math.random()*22,x,y,tries=0;
+      // sorteia posições até achar uma sem sobrepor outro bicho
+      do{
+        x=Math.random()*(W-size*1.3);y=Math.random()*(H-size*1.3);
+        if(++tries%200===0)size*=.9;
+      }while(tries<2000&&spots.some(o=>Math.hypot(x+size/2-o.x,y+size/2-o.y)<(size+o.size)*.6));
+      spots.push({x:x+size/2,y:y+size/2,size});
+      const b=el("span",BICHOS[Math.floor(Math.random()*BICHOS.length)],null,null,box);
+      b.style.cssText="left:"+x+"px;top:"+y+"px;font-size:"+size+"px;transform:rotate("+(Math.random()*70-35)+"deg)";
+    }
     setTimeout(ask,3000);
   });
   const ask=()=>{
@@ -442,6 +497,7 @@ function result(win){
   bets.forEach(b=>b.p.coins+=b.pick===win?b.value:-b.value);
   const broke=players.filter(p=>p.coins<=0);
   broke.forEach(p=>p.coins=10);
+  if(round>=rounds)return finale();
   clear(win.icon+" "+win.name+" venceu!");
   fanfare();
   const rows=[...players].sort((a,b)=>b.coins-a.coins).map(p=>({p,...row(p,"")}));
@@ -460,14 +516,197 @@ function result(win){
   const next=()=>{
     el("p",win.name+" ganhou "+bonus+" moedas de bônus (50% do que apostaram nele).");
     if(broke.length)el("p",broke.map(p=>p.name).join(", ")+" zerou e ganhou 10 moedas para continuar.");
-    if(round<rounds)return el("button","Próximo turno",null,()=>{round++;roulette()});
-    const top=Math.max(...players.map(p=>p.coins));
-    el("h2","🏆 "+players.filter(p=>p.coins===top).map(p=>p.icon+" "+p.name).join(" e "));
-    fanfare();
-    el("button","Jogar de novo",null,newGame);
-    el("button","Editar jogadores","op",()=>setup());
+    el("button","Próximo turno",null,()=>{round++;roulette()});
   };
   setTimeout(count,600);
+}
+function finale(){
+  clear("🏆 Resultado final");
+  const msg=el("p","Quem ficou em último?"),list=el("div");
+  // agrupa empates e revela do pior para o melhor
+  const groups=[...new Set(players.map(p=>p.coins))].sort((a,b)=>a-b).map(c=>({
+    coins:c,who:players.filter(p=>p.coins===c),place:1+players.filter(p=>p.coins>c).length
+  }));
+  const drum=ms=>{for(let t=0;t<ms;t+=90)beep(110+t/20,.06,t/1000,"triangle")};
+  let k=0;
+  const next=()=>{
+    const g=groups[k],top=g.place<=3,wait=g.place===1?3500:top?2500:1400;
+    msg.textContent=g.place===1?"🥁 E quem ganhou foi...":top?"🥁 Em "+g.place+"º lugar...":"Em "+g.place+"º lugar...";
+    if(top)drum(wait-300);
+    setTimeout(()=>{
+      const block=document.createElement("div");
+      g.who.forEach(p=>{
+        if(top){
+          const c=el("div",null,"place p"+g.place,null,block);
+          el("b",p.icon,null,null,c);
+          el("div",["🥇","🥈","🥉"][g.place-1]+" "+g.place+"º "+p.name,null,null,c);
+          el("div",g.coins+" 🪙",null,null,c);
+        }else{
+          const r=row(p,g.place+"º "+p.name+": "+g.coins+" 🪙");
+          r.d.classList.add("new");block.append(r.d);
+        }
+      });
+      list.prepend(block);
+      scrollTo({top:0,behavior:"smooth"});
+      if(top){coin();if(g.place>1)confetti(20)}else beep(330,.12);
+      if(++k<groups.length)return setTimeout(next,top?1800:600);
+      msg.textContent=g.who.length>1?"Empate no primeiro lugar!":"Temos um campeão!";
+      celebrate({icon:g.who.map(p=>p.icon).join(""),name:g.who.map(p=>p.name).join(" e ")},g.who.length>1?"venceram o jogo!":"venceu o jogo!");
+      confetti(80);
+      el("button","Jogar de novo",null,newGame);
+      el("button","Editar jogadores","op",()=>setup());
+    },wait);
+  };
+  setTimeout(next,800);
+}
+
+// área de desenho com coordenadas fixas de 300x300, em qualquer tamanho de tela
+function canvas(parent=app){
+  const c=el("canvas",null,"pad",null,parent);
+  c.width=c.height=600;
+  const g=c.getContext("2d");g.scale(2,2);g.lineCap=g.lineJoin="round";
+  const pos=e=>{const r=c.getBoundingClientRect();return [(e.clientX-r.left)*300/r.width,(e.clientY-r.top)*300/r.height]};
+  return {c,g,pos};
+}
+function line(g,pts,color,w=4){
+  g.strokeStyle=color;g.lineWidth=w;g.beginPath();
+  pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
+}
+function dot(g,[x,y],color,r=6){
+  g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,7);g.fill();
+}
+
+function roundness(pts){
+  // reamostra o traço em passos iguais, para a velocidade do dedo não pesar
+  const q=[pts[0]];
+  for(const b of pts.slice(1)){
+    let a=q[q.length-1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    while(d>=3){
+      a=[a[0]+(b[0]-a[0])*3/d,a[1]+(b[1]-a[1])*3/d];q.push(a);
+      d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    }
+  }
+  if(q.length<30)return null;
+  const cx=q.reduce((t,p)=>t+p[0],0)/q.length,cy=q.reduce((t,p)=>t+p[1],0)/q.length;
+  const radii=q.map(p=>Math.hypot(p[0]-cx,p[1]-cy));
+  const r=radii.reduce((a,b)=>a+b,0)/radii.length;
+  let turn=0;
+  for(let i=1;i<q.length;i++){
+    let d=Math.atan2(q[i][1]-cy,q[i][0]-cx)-Math.atan2(q[i-1][1]-cy,q[i-1][0]-cx);
+    if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;
+    turn+=d;
+  }
+  const angle=Math.abs(turn)*180/Math.PI;
+  if(r<35||angle<320)return null;
+  const wobble=Math.sqrt(radii.reduce((t,v)=>t+(v-r)**2,0)/radii.length)/r;
+  const a=q[0],b=q[q.length-1],gap=Math.hypot(a[0]-b[0],a[1]-b[1])/r;
+  const extra=Math.max(0,angle-400)/360;
+  return Math.max(0,100-wobble*400-gap*10-extra*20);
+}
+
+function desenho(){
+  const res=[];
+  const play=()=>{
+    const p=res.length?duel.b:duel.a;
+    clear(tag(p));
+    const msg=el("p","Desenhe um círculo num traço só. O risco fica invisível!");
+    const {c,pos}=canvas();
+    c.style.touchAction="none"; // o dedo desenha em vez de rolar a tela
+    let pts=null,id;
+    c.onpointerdown=e=>{
+      if(pts)return;
+      id=e.pointerId;c.setPointerCapture(id);pts=[pos(e)];
+      msg.textContent="Desenhando... solte para terminar.";
+    };
+    c.onpointermove=e=>{if(pts&&e.pointerId===id)pts.push(pos(e))};
+    c.onpointercancel=()=>{pts=null;msg.textContent="O toque falhou. Tente de novo."};
+    c.onpointerup=e=>{
+      if(!pts||e.pointerId!==id)return;
+      const score=roundness(pts);
+      if(score===null){pts=null;msg.textContent="Faça um círculo grande e completo. Tente de novo.";return}
+      res.push({p,pts,score});pts=null;c.onpointerdown=null;coin();
+      msg.textContent="Desenho guardado!";
+      setTimeout(()=>res.length<2?pass():reveal(),700);
+    };
+  };
+  const pass=()=>{
+    clear(tag(duel.b));
+    el("p","Sua vez de desenhar.");
+    el("button","Estou pronto",null,play);
+  };
+  const reveal=()=>{
+    clear("⭕ Os desenhos");
+    const box=el("div",null,"duo");
+    res.forEach(({p,pts,score})=>{
+      const col=el("div",null,null,null,box);
+      el("div",tag(p),null,null,col);
+      line(canvas(col).g,pts,"#ffe54a",7);
+      el("strong",score.toFixed(1)+" pts",null,null,col);
+    });
+    const [x,y]=res.map(v=>v.score.toFixed(1));
+    if(x===y){el("p","Empate!");el("button","Repetir",null,desenho);return}
+    el("button","Ver vencedor",null,()=>finish(+x>+y?duel.a:duel.b,tag(duel.a)+": "+x+" | "+tag(duel.b)+": "+y));
+  };
+  play();
+}
+
+function meio(){
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  const shapes=["linha","retângulo","círculo"].map(kind=>{
+    const center=[rnd(120,180),rnd(120,180)],ang=rnd(0,Math.PI),w=rnd(70,110),h=rnd(30,70);
+    const turn=([x,y])=>[center[0]+x*Math.cos(ang)-y*Math.sin(ang),center[1]+x*Math.sin(ang)+y*Math.cos(ang)];
+    let pts;
+    if(kind==="linha")pts=[[-w,0],[w,0]].map(turn);
+    else if(kind==="retângulo")pts=[[-w,-h],[w,-h],[w,h],[-w,h],[-w,-h]].map(turn);
+    else pts=Array.from({length:73},(_,i)=>turn([w*Math.cos(i*Math.PI/36),w*Math.sin(i*Math.PI/36)]));
+    return {kind,center,pts,size:2*w};
+  });
+  const marks=[[],[]];
+  let who=0,k=0;
+  const ready=()=>{
+    clear(tag(who?duel.b:duel.a));
+    el("p","3 figuras. Toque no centro de cada uma e confirme.");
+    el("button","Estou pronto",null,play);
+  };
+  const play=()=>{
+    clear(tag(who?duel.b:duel.a));
+    const s=shapes[k];
+    el("p",(k+1)+" de 3: marque o centro ("+s.kind+").");
+    const {c,g,pos}=canvas();
+    c.style.touchAction="none";
+    let mark;
+    const draw=()=>{g.clearRect(0,0,300,300);line(g,s.pts,"#fff");if(mark)dot(g,mark,"#ffe54a")};
+    draw();
+    const ok=el("button","Confirmar",null,()=>{
+      marks[who].push(mark);
+      if(++k<3)return play();
+      k=0;
+      if(!who){who=1;return ready()}
+      reveal();
+    });
+    ok.disabled=true;
+    c.onpointerdown=c.onpointermove=e=>{
+      if(e.type==="pointermove"&&!e.buttons)return;
+      mark=pos(e);ok.disabled=false;draw();
+    };
+  };
+  const reveal=()=>{
+    clear("🎯 Onde era o meio");
+    el("p","Branco: centro certo. Amarelo: "+tag(duel.a)+". Azul: "+tag(duel.b)+".");
+    shapes.forEach((s,i)=>{
+      const {c,g}=canvas();
+      c.style.maxWidth="16rem";
+      line(g,s.pts,"#aa93e0");
+      dot(g,s.center,"#fff",7);dot(g,marks[0][i],"#ffe54a",5);dot(g,marks[1][i],"#4cd3ff",5);
+    });
+    // erro médio em % da largura de cada figura
+    const [x,y]=marks.map(m=>(m.reduce((t,p,i)=>t+Math.hypot(p[0]-shapes[i].center[0],p[1]-shapes[i].center[1])/shapes[i].size,0)/3*100).toFixed(1));
+    const info="Erro médio. "+tag(duel.a)+": "+x+"% | "+tag(duel.b)+": "+y+"%";
+    el("p",info);
+    if(x===y){el("p","Empate!");el("button","Repetir",null,meio);return}
+    el("button","Ver vencedor",null,()=>finish(+x<+y?duel.a:duel.b,info));
+  };
+  ready();
 }
 setup();
 </script>
