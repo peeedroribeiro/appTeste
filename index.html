@@ -30,6 +30,7 @@ button:disabled{opacity:.45}
 .pop b{animation:pop .5s}
 @keyframes pop{50%{transform:scale(1.35) rotate(8deg)}}
 p{text-align:center}
+.zoo{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem;font-size:2rem}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:0 .5rem}
 .chimp{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem}
 .chimp button{aspect-ratio:1;min-width:0;padding:0;margin:0;font-size:1.5rem}
@@ -52,7 +53,9 @@ const DUELOS=[
 {nome:"⚡ Reflexo relâmpago",regra:"Celular entre os dois. Toque na sua metade quando ficar verde. Queimou a largada, perdeu.",play:reflexo},
 {nome:"🎨 Memória de cores",regra:"Um de cada vez: repita a sequência, que vai crescendo. Quem errar onde o outro acertou perde.",play:memoria},
 {nome:"➗ Conta rápida",regra:"Celular entre os dois. Primeiro a acertar ganha o ponto, errou fica de fora da conta. Vence quem fizer 3.",play:conta},
-{nome:"🐒 Teste do chimpanzé",regra:"Um de cada vez: decore os números e toque nos quadrados em ordem. Depois do 1, eles se escondem.",play:chimp}
+{nome:"🐒 Teste do chimpanzé",regra:"Um de cada vez: decore os números e toque nos quadrados em ordem. Depois do 1, eles se escondem.",play:chimp},
+{nome:"🥁 Mestre do ritmo",regra:"Um de cada vez: ouça as batidas e continue no mesmo ritmo depois que o som parar. O menor erro vence.",play:ritmo},
+{nome:"🐾 Quantos bichos?",regra:"Olhem os bichos por 3 segundos. Cada um chuta o total em segredo. O mais próximo vence.",play:contagem}
 ];
 const BICHOS=["🦁","🐸","🐼","🦊","🐵","🐷","🐯","🐨","🐙","🦄","🐔","🐺"];
 const app=document.getElementById("app");
@@ -146,12 +149,15 @@ function newGame(){
 function roulette(){
   clear("Turno "+round+" de "+rounds);
   const cards=versus();
+  const top=Math.max(...players.map(p=>p.coins));
+  const board=el("div");
+  players.forEach(p=>{const r=row(p,p.name+": "+p.coins+" 🪙");bar(r.d,p.coins,top);board.append(r.d)});
   const mix=[...players].sort(()=>Math.random()-.5).sort((a,b)=>a.duels-b.duels);
   const [a,b]=mix;a.duels++;b.duels++;
   if(!deck.length)deck=[...DUELOS].sort(()=>Math.random()-.5);
   duel={a,b,game:deck.pop()};
   const go=el("button","🎰 Girar a roleta",null,()=>{
-    go.disabled=true;
+    go.disabled=true;board.remove();
     let n=0;
     const spin=()=>{
       n++;
@@ -270,6 +276,70 @@ function chimp(){
   ready();
 }
 
+function ritmo(){
+  const bpm=70+Math.floor(Math.random()*61),gap=60000/bpm,res=[];
+  const ready=()=>{
+    clear(tag(res.length?duel.b:duel.a));
+    el("p","Ouça 8 batidas. Quando o som parar, toque 8 vezes no mesmo ritmo.");
+    el("button","Ouvir o ritmo",null,play);
+  };
+  const play=()=>{
+    clear(tag(res.length?duel.b:duel.a));
+    const msg=el("p","Ouça..."),pad=el("button","🥁",null,null);
+    pad.style.cssText="height:14rem;font-size:5rem";pad.disabled=true;
+    for(let i=0;i<8;i++)setTimeout(()=>beep(700,.1),600+i*gap);
+    setTimeout(()=>{msg.textContent="Sua vez! Continue o ritmo.";pad.disabled=false},600+7.5*gap);
+    const taps=[];
+    pad.onpointerdown=()=>{
+      if(pad.disabled)return;
+      taps.push(performance.now());msg.textContent=taps.length+" de 8";
+      if(taps.length<8)return;
+      pad.disabled=true;
+      res.push(60000/((taps[7]-taps[0])/7));
+      setTimeout(()=>{
+        if(res.length<2)return ready();
+        const [x,y]=res.map(v=>Math.round(Math.abs(v-bpm)*10));
+        const info="Ritmo certo: "+bpm+" BPM. "+tag(duel.a)+": "+res[0].toFixed(1)+" | "+tag(duel.b)+": "+res[1].toFixed(1);
+        if(x===y){clear("Empate!");el("p",info);el("button","Repetir",null,ritmo);return}
+        finish(x<y?duel.a:duel.b,info);
+      },600);
+    };
+  };
+  ready();
+}
+
+function contagem(){
+  const total=15+Math.floor(Math.random()*26),guesses=[];
+  clear("🐾 Quantos bichos?");
+  el("p","Os dois olham a tela. Eles somem em 3 segundos.");
+  el("button","Mostrar",null,()=>{
+    clear();
+    const box=el("div",null,"zoo");
+    for(let i=0;i<total;i++)el("span",BICHOS[Math.floor(Math.random()*BICHOS.length)],null,null,box);
+    setTimeout(ask,3000);
+  });
+  const ask=()=>{
+    const p=guesses.length?duel.b:duel.a;
+    clear(tag(p));
+    el("p","Quantos bichos apareceram? Não deixe o outro ver.");
+    const i=el("input");i.type="number";i.inputMode="numeric";
+    el("button","Confirmar",null,()=>{
+      if(!i.value)return;
+      guesses.push(Number(i.value));
+      if(guesses.length<2)return ask();
+      const [x,y]=guesses.map(g=>Math.abs(g-total));
+      const info="Eram "+total+". "+tag(duel.a)+": "+guesses[0]+" | "+tag(duel.b)+": "+guesses[1];
+      if(x===y){clear("Empate!");el("p",info);el("button","Jogar de novo",null,contagem);return}
+      finish(x<y?duel.a:duel.b,info);
+    });
+  };
+}
+
+const bar=(d,coins,max)=>{
+  const w=Math.max(0,coins/max*100);
+  d.style.background="linear-gradient(90deg,#7c4be0 "+w+"%,var(--card) "+w+"%)";
+};
+
 function arena(){
   clear();
   const box=el("div",null,"arena");
@@ -376,11 +446,13 @@ function result(win){
   fanfare();
   const rows=[...players].sort((a,b)=>b.coins-a.coins).map(p=>({p,...row(p,"")}));
   let step=0;
+  const max=Math.max(...players.map(p=>Math.max(p.coins,before.get(p))));
   const count=()=>{
     step++;
-    rows.forEach(({p,s})=>{
+    rows.forEach(({p,s,d})=>{
       const old=before.get(p),now=Math.round(old+(p.coins-old)*step/20),diff=p.coins-old;
       s.textContent=p.name+": "+now+" 🪙 ("+(diff>0?"+":"")+diff+")";
+      bar(d,now,max);
     });
     beep(1200+step*30,.04);
     if(step<20)setTimeout(count,70);else{coin(.1);next()}
