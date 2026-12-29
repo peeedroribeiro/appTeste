@@ -4,20 +4,123 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Jogo da Festa</title>
-<meta name="claude:search" content="Tela simples em formato de app que mostra apenas o texto Jogo da Festa em letras grandes, centralizado. Feita para abrir no celular.">
+<meta name="claude:search" content="Jogo de festa para um celular só: cadastre jogadores, sorteie um duelo 1x1, aposte moedas fictícias no vencedor e veja o placar. Uma rodada, tela roxa e amarela.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jogo da Festa">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
 <style>
-:root{box-sizing:border-box;color-scheme:light dark;--bg:#5b1fd1;--fg:#ffe54a;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);background:var(--bg)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#24104f}}
-:root[data-theme="dark"]{--bg:#24104f}
-html,body{height:100%}
-body{margin:0;display:grid;place-items:center;background:var(--bg);color:var(--fg)}
-h1{margin:0;padding:1rem;text-align:center;font:400 clamp(3rem,17vw,8rem)/1.1 Bungee,"Arial Black",sans-serif}
+:root{box-sizing:border-box;color-scheme:dark;--bg:#4a17ad;--card:#32107a;--fg:#fff;--hi:#ffe54a;--ink:#24104f;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);background:var(--bg)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.4 system-ui,sans-serif}
+main{max-width:28rem;margin:auto;padding:1rem}
+h1,h2{font-family:Bungee,"Arial Black",sans-serif;font-weight:400;color:var(--hi);text-align:center;line-height:1.2}
+input,button{font:inherit;width:100%;min-height:3rem;border-radius:.75rem;border:2px solid transparent;padding:.5rem 1rem;margin:.3rem 0}
+input{background:#fff;color:var(--ink)}
+button{background:var(--hi);color:var(--ink);font-weight:700}
+button.op{background:var(--card);color:var(--fg)}
+button.sel{border-color:var(--hi)}
+button:disabled{opacity:.45}
+.row{display:flex;gap:.5rem;justify-content:space-between;align-items:center;background:var(--card);border-radius:.75rem;padding:.4rem 1rem;margin:.4rem 0}
+.row span{overflow-wrap:anywhere}
+.row button{width:auto;min-height:2.5rem;margin:0}
+p{text-align:center}
 </style>
 </head>
 <body>
-<h1>Jogo da Festa</h1>
+<main id="app"></main>
+<script>
+const DUELOS=["Pedra, papel e tesoura (melhor de 3)","Guerra de encarar: quem rir ou piscar primeiro perde","Quem fala mais marcas de carro em 15 segundos","Equilíbrio num pé só: quem encostar o outro pé perde","Par ou ímpar (melhor de 5)"];
+const app=document.getElementById("app");
+let players=[],duel,bets,turn,pick;
+
+function el(tag,text,cls,onclick){
+  const e=document.createElement(tag);
+  if(text)e.textContent=text;
+  if(cls)e.className=cls;
+  if(onclick)e.onclick=onclick;
+  app.append(e);return e;
+}
+function row(text,extra){
+  const d=el("div",null,"row"),s=document.createElement("span");
+  s.textContent=text;d.append(s);if(extra)d.append(extra);
+}
+
+function setup(){
+  app.innerHTML="";
+  el("h1","Jogo da Festa");
+  const i=el("input");i.placeholder="Nome do jogador";i.maxLength=20;
+  const add=()=>{
+    const n=i.value.trim();
+    if(!n)return;
+    if(players.some(p=>p.name.toLowerCase()===n.toLowerCase())){alertMsg.textContent="Esse nome já está na lista.";return}
+    players.push({name:n,coins:100});setup();app.querySelector("input").focus();
+  };
+  i.onkeydown=e=>{if(e.key==="Enter")add()};
+  el("button","Adicionar jogador",null,add);
+  const alertMsg=el("p");
+  players.forEach((p,k)=>{
+    const x=document.createElement("button");x.textContent="Remover";x.className="op";
+    x.onclick=()=>{players.splice(k,1);setup()};
+    row(p.name,x);
+  });
+  const go=el("button",players.length<3?"Adicione pelo menos 3 jogadores":"Sortear duelo",null,start);
+  go.disabled=players.length<3;
+}
+
+function start(){
+  players.forEach(p=>p.coins=100);
+  const mix=[...players].sort(()=>Math.random()-.5);
+  duel={a:mix[0],b:mix[1],text:DUELOS[Math.floor(Math.random()*DUELOS.length)]};
+  bets=[];turn=0;pick=null;
+  app.innerHTML="";
+  el("h2",duel.a.name+" x "+duel.b.name);
+  el("p",duel.text);
+  el("button","Começar apostas",null,betting);
+}
+
+function betting(){
+  const list=players.filter(p=>p!==duel.a&&p!==duel.b),p=list[turn];
+  app.innerHTML="";
+  el("h2","Vez de "+p.name);
+  el("p","Você tem "+p.coins+" moedas. Quem ganha?");
+  const btns=[duel.a,duel.b].map(d=>el("button",d.name,"op",()=>{
+    pick=d;btns.forEach(b=>b.classList.remove("sel"));
+    btns[d===duel.a?0:1].classList.add("sel");ok.disabled=false;
+  }));
+  el("p","Quantas moedas?");
+  let value=10;
+  const vals=[10,25,50,100].map(v=>el("button",String(v),v===10?"op sel":"op",()=>{
+    value=v;vals.forEach(b=>b.classList.toggle("sel",b.textContent==v));
+  }));
+  const ok=el("button","Confirmar aposta",null,()=>{
+    bets.push({p,pick,value});turn++;pick=null;
+    turn<list.length?betting():fight();
+    scrollTo(0,0);
+  });
+  ok.disabled=true;
+}
+
+function fight(){
+  app.innerHTML="";
+  el("h2","Valendo!");
+  el("p",duel.text);
+  bets.forEach(b=>row(b.p.name+" apostou "+b.value+" em "+b.pick.name));
+  el("p","Depois do duelo, toque em quem venceu:");
+  el("button",duel.a.name,null,()=>result(duel.a));
+  el("button",duel.b.name,null,()=>result(duel.b));
+}
+
+function result(win){
+  win.coins+=20;
+  bets.forEach(b=>b.p.coins+=b.pick===win?b.value:-b.value);
+  app.innerHTML="";
+  el("h2",win.name+" venceu!");
+  el("p",win.name+" ganhou 20 moedas de bônus.");
+  [...players].sort((a,b)=>b.coins-a.coins).forEach(p=>row(p.name+": "+p.coins+" moedas"));
+  el("button","Jogar de novo",null,start);
+  el("button","Editar jogadores","op",setup);
+}
+setup();
+</script>
 </body>
 </html>
