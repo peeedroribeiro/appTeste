@@ -107,12 +107,14 @@ function confetti(n=60){
     setTimeout(()=>c.remove(),4500);
   }
 }
-function celebrate(p,title){
+function celebrate(p,title,campeao){
   const box=el("div",null,"party",null,document.body);
   el("b",p.icon,null,null,box);
   el("h2",p.name+" "+title,null,null,box);
   el("span","Toque para continuar",null,null,box);
-  confetti();fanfare();cheer();
+  confetti();
+  if(campeao)musica=tocar("vitoria");
+  if(!campeao||!musica){fanfare();cheer()}
   const born=performance.now();
   const close=()=>box.remove();
   // ignora o toque que acabou de encerrar o duelo
@@ -120,24 +122,33 @@ function celebrate(p,title){
   setTimeout(close,2800);
 }
 
-// som opcional: se existir "comemoracao.mp3" ao lado do index.html, ele toca no lugar do som sintetizado
-let somArquivo;
+// sons opcionais: arquivos .mp3 na mesma pasta do index.html. Sem eles, toca o som sintetizado
+const sons={};
+let musica; // vitoria.mp3 tocando, para poder parar ao sair da tela
 try{
   audio=new (window.AudioContext||window.webkitAudioContext)();
-  fetch("comemoracao.mp3")
+  ["comemoracao","tambor","vitoria"].forEach(nome=>fetch(nome+".mp3")
     .then(r=>r.ok?r.arrayBuffer():Promise.reject())
-    .then(dados=>audio.decodeAudioData(dados,b=>somArquivo=b,()=>{}))
-    .catch(()=>{});
+    .then(dados=>audio.decodeAudioData(dados,b=>sons[nome]=b,()=>{}))
+    .catch(()=>{}));
 }catch(e){}
+function tocar(nome,loop){
+  if(!sons[nome])return null;
+  audio.resume();
+  const src=audio.createBufferSource();
+  src.buffer=sons[nome];src.loop=!!loop;
+  src.connect(audio.destination);src.start();
+  return src;
+}
 
 // palmas e "êêê!" da galera
 function cheer(){
   try{
     audio.resume();
     const t=audio.currentTime;
-    if(somArquivo){
+    if(sons.comemoracao){
       const src=audio.createBufferSource(),g=audio.createGain();
-      src.buffer=somArquivo;
+      src.buffer=sons.comemoracao;
       g.gain.setValueAtTime(1,t+4);g.gain.linearRampToValueAtTime(0,t+5); // no máximo 5 segundos
       src.connect(g);g.connect(audio.destination);src.start(t);src.stop(t+5);
       return;
@@ -179,7 +190,7 @@ function el(tag,text,cls,click,parent=app){
   if(click)e.onclick=()=>{beep(440,.05);click()};
   parent.append(e);return e;
 }
-function clear(title){document.querySelectorAll(".confete,.party").forEach(e=>e.remove());app.innerHTML="";scrollTo(0,0);if(title)el("h2",title)}
+function clear(title){if(musica){musica.stop();musica=null}document.querySelectorAll(".confete,.party").forEach(e=>e.remove());app.innerHTML="";scrollTo(0,0);if(title)el("h2",title)}
 function row(p,text){
   const d=el("div",null,"row");
   el("i",p.icon,null,null,d);
@@ -593,8 +604,10 @@ function finale(){
   const next=()=>{
     const g=groups[k],top=g.place<=3,wait=g.place===1?3500:top?2500:1400;
     msg.textContent=g.place===1?"🥁 E quem ganhou foi...":top?"🥁 Em "+g.place+"º lugar...":"Em "+g.place+"º lugar...";
-    if(top)drum(wait-300);
+    let rufo=null;
+    if(top){rufo=tocar("tambor",true);if(!rufo)drum(wait-300)}
     setTimeout(()=>{
+      if(rufo)rufo.stop();
       const block=document.createElement("div");
       g.who.forEach(p=>{
         if(top){
@@ -612,7 +625,7 @@ function finale(){
       if(top){coin();if(g.place>1)confetti(20)}else beep(330,.12);
       if(++k<groups.length)return setTimeout(next,top?1800:600);
       msg.textContent=g.who.length>1?"Empate no primeiro lugar!":"Temos um campeão!";
-      celebrate({icon:g.who.map(p=>p.icon).join(""),name:g.who.map(p=>p.name).join(" e ")},g.who.length>1?"venceram o jogo!":"venceu o jogo!");
+      celebrate({icon:g.who.map(p=>p.icon).join(""),name:g.who.map(p=>p.name).join(" e ")},g.who.length>1?"venceram o jogo!":"venceu o jogo!",true);
       confetti(80);
       el("button","Jogar de novo",null,newGame);
       el("button","Editar jogadores","op",()=>setup());
