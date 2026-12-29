@@ -684,6 +684,7 @@ function desenho(){
     const p=res.length?duel.b:duel.a;
     clear(tag(p));
     const msg=el("p","Desenhe um círculo num traço só. O risco fica invisível!");
+    msg.style.height="4.2em"; // altura fixa: trocar o texto não pode mover o quadro durante o traço
     const {c,pos}=canvas();
     c.style.touchAction="none"; // o dedo desenha em vez de rolar a tela
     let pts=null,id;
