@@ -50,13 +50,15 @@ button,.half{touch-action:manipulation;user-select:none;-webkit-user-select:none
 .party b{font-size:8rem;line-height:1.2;animation:jump .7s ease-in-out infinite alternate}
 .party h2{font-size:2rem;margin:0;animation:enter .6s both}
 .confete{position:fixed;top:-2rem;z-index:10;pointer-events:none;animation:fall linear forwards}
-.place{text-align:center;background:var(--card);border-radius:1rem;padding:.8rem;margin:.6rem 0;overflow-wrap:anywhere;animation:enter .6s both}
-.place b{display:block;font-size:3.5rem;line-height:1.2}
-.row.new{animation:enter .5s both}
-.p3{background:#8a4b20;border:3px solid #e39a5b;font-size:1.2rem}
-.p2{background:#5d6678;border:3px solid #dfe6f3;font-size:1.4rem}
-.p1{background:var(--hi);color:var(--ink);border:4px solid #fff;font-size:1.8rem;font-weight:700}
-.p1 b{font-size:6rem;animation:jump .7s ease-in-out infinite alternate}
+.podio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;align-items:end;margin:.8rem 0;text-align:center;overflow-wrap:anywhere}
+.vaga{display:flex;flex-direction:column;justify-content:flex-end}
+.quem{animation:enter .6s both;line-height:1.3;margin-bottom:.3rem}
+.quem b{display:block;font-size:3rem;line-height:1.2}
+.p1 .quem b{font-size:4.2rem;animation:jump .7s ease-in-out infinite alternate}
+.degrau{display:flex;justify-content:center;align-items:center;font-size:2.5rem;border-radius:.6rem .6rem 0 0;border:3px solid;border-bottom:0}
+.p1 .degrau{height:10rem;background:var(--hi);border-color:#fff}
+.p2 .degrau{height:7rem;background:#5d6678;border-color:#dfe6f3}
+.p3 .degrau{height:5rem;background:#8a4b20;border-color:#e39a5b}
 @keyframes jump{from{transform:translateY(.4rem) rotate(-8deg)}to{transform:translateY(-1rem) rotate(8deg) scale(1.1)}}
 @keyframes enter{0%{opacity:0;transform:scale(.3)}70%{transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
@@ -165,7 +167,6 @@ function setup(msg){
   [2,4,6].forEach(n=>el("button",n+" turnos",n===rounds?"op sel":"op",()=>{rounds=n;setup()}));
   el("button",players.length<3?"Adicione pelo menos 3 jogadores":"Começar o jogo",null,newGame).disabled=players.length<3;
   el("button",players.length<2?"🛝 Playground (mínimo 2 jogadores)":"🛝 Playground","op",()=>{pair=[0,1];playground()}).disabled=players.length<2;
-  el("p","versão 2");
 }
 
 function playground(){
@@ -492,7 +493,8 @@ function conta(){
 
 function result(win){
   const before=new Map(players.map(p=>[p,p.coins]));
-  const bonus=Math.floor(bets.filter(b=>b.pick===win).reduce((t,b)=>t+b.value,0)/2);
+  const fromBets=Math.floor(bets.filter(b=>b.pick===win).reduce((t,b)=>t+b.value,0)/2);
+  const bonus=50+fromBets; // 50 pela vitória + 50% do que apostaram no vencedor
   win.coins+=bonus;
   bets.forEach(b=>b.p.coins+=b.pick===win?b.value:-b.value);
   const broke=players.filter(p=>p.coins<=0);
@@ -514,7 +516,7 @@ function result(win){
     if(step<20)setTimeout(count,70);else{coin(.1);next()}
   };
   const next=()=>{
-    el("p",win.name+" ganhou "+bonus+" moedas de bônus (50% do que apostaram nele).");
+    el("p",win.name+" ganhou "+bonus+" moedas de bônus: 50 pela vitória e "+fromBets+" das apostas nele.");
     if(broke.length)el("p",broke.map(p=>p.name).join(", ")+" zerou e ganhou 10 moedas para continuar.");
     el("button","Próximo turno",null,()=>{round++;roulette()});
   };
@@ -522,7 +524,14 @@ function result(win){
 }
 function finale(){
   clear("🏆 Resultado final");
-  const msg=el("p","Quem ficou em último?"),list=el("div");
+  const msg=el("p","Quem ficou em último?"),podium=el("div",null,"podio"),list=el("div");
+  // vagas na ordem do pedestal: 2º à esquerda, 1º no meio, 3º à direita
+  const slots={};
+  [2,1,3].forEach(n=>{
+    const vaga=el("div",null,"vaga p"+n,null,podium);
+    slots[n]=el("div",null,null,null,vaga);
+    el("div",["🥇","🥈","🥉"][n-1],"degrau",null,vaga);
+  });
   // agrupa empates e revela do pior para o melhor
   const groups=[...new Set(players.map(p=>p.coins))].sort((a,b)=>a-b).map(c=>({
     coins:c,who:players.filter(p=>p.coins===c),place:1+players.filter(p=>p.coins>c).length
@@ -537,9 +546,9 @@ function finale(){
       const block=document.createElement("div");
       g.who.forEach(p=>{
         if(top){
-          const c=el("div",null,"place p"+g.place,null,block);
+          const c=el("div",null,"quem",null,slots[g.place]);
           el("b",p.icon,null,null,c);
-          el("div",["🥇","🥈","🥉"][g.place-1]+" "+g.place+"º "+p.name,null,null,c);
+          el("div",p.name,null,null,c);
           el("div",g.coins+" 🪙",null,null,c);
         }else{
           const r=row(p,g.place+"º "+p.name+": "+g.coins+" 🪙");
