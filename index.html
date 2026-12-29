@@ -30,6 +30,10 @@ button:disabled{opacity:.45}
 .pop b{animation:pop .5s}
 @keyframes pop{50%{transform:scale(1.35) rotate(8deg)}}
 p{text-align:center}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:0 .5rem}
+.chimp{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem}
+.chimp button{aspect-ratio:1;min-width:0;padding:0;margin:0;font-size:1.5rem}
+.chimp button.hide{color:transparent}
 button,.half{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .arena{position:fixed;inset:0;display:flex;flex-direction:column;gap:6px;background:var(--bg);padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 .half{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1rem;background:var(--card);font-size:1.6rem;text-align:center;padding:1rem}
@@ -47,11 +51,12 @@ const DUELOS=[
 {nome:"⏱️ Cronômetro cego",regra:"Um de cada vez: pare o relógio o mais perto de 10 segundos, sem ver o tempo.",play:cronometro},
 {nome:"⚡ Reflexo relâmpago",regra:"Celular entre os dois. Toque na sua metade quando ficar verde. Queimou a largada, perdeu.",play:reflexo},
 {nome:"🎨 Memória de cores",regra:"Um de cada vez: repita a sequência, que vai crescendo. Quem errar onde o outro acertou perde.",play:memoria},
-{nome:"➗ Conta rápida",regra:"Celular entre os dois. Primeiro a acertar ganha o ponto, errou fica de fora da conta. Vence quem fizer 3.",play:conta}
+{nome:"➗ Conta rápida",regra:"Celular entre os dois. Primeiro a acertar ganha o ponto, errou fica de fora da conta. Vence quem fizer 3.",play:conta},
+{nome:"🐒 Teste do chimpanzé",regra:"Um de cada vez: decore os números e toque nos quadrados em ordem. Depois do 1, eles se escondem.",play:chimp}
 ];
 const BICHOS=["🦁","🐸","🐼","🦊","🐵","🐷","🐯","🐨","🐙","🦄","🐔","🐺"];
 const app=document.getElementById("app");
-let players=[],rounds=2,round,duel,bets,turn,deck,audio;
+let players=[],rounds=2,free=false,pair=[0,1],round,duel,bets,turn,deck,audio;
 
 function beep(f,t=.08,delay=0,type="square"){
   try{
@@ -89,6 +94,7 @@ function versus(){
 const show=(c,p)=>{c.i.textContent=p.icon;c.n.textContent=p.name};
 
 function setup(msg){
+  free=false;
   clear();
   el("h1","Jogo da Festa");
   const i=el("input");i.placeholder="Nome do jogador";i.maxLength=20;
@@ -111,6 +117,25 @@ function setup(msg){
   el("p","Quantos turnos?");
   [2,4,6].forEach(n=>el("button",n+" turnos",n===rounds?"op sel":"op",()=>{rounds=n;setup()}));
   el("button",players.length<3?"Adicione pelo menos 3 jogadores":"Começar o jogo",null,newGame).disabled=players.length<3;
+  el("button",players.length<2?"🛝 Playground (mínimo 2 jogadores)":"🛝 Playground","op",()=>{pair=[0,1];playground()}).disabled=players.length<2;
+}
+
+function playground(){
+  free=true;
+  clear("🛝 Playground");
+  pair.forEach((sel,n)=>{
+    el("p","Player "+(n+1));
+    const box=el("div",null,"chips");
+    players.forEach((p,i)=>el("button",p.icon+" "+p.name,i===sel?"op sel":"op",()=>{pair[n]=i;playground()},box).disabled=pair[1-n]===i);
+  });
+  el("p","Escolha o jogo (sem apostas):");
+  DUELOS.forEach(game=>el("button",game.nome,null,()=>{
+    duel={a:players[pair[0]],b:players[pair[1]],game};
+    clear(game.nome);el("p",game.regra);
+    el("button","Começar",null,()=>game.play());
+    el("button","Voltar","op",playground);
+  }));
+  el("button","Voltar ao início","op",()=>setup());
 }
 
 function newGame(){
@@ -177,7 +202,10 @@ function fight(){
 function finish(win,info){
   clear(win.icon+" "+win.name+" venceu o duelo!");
   el("p",info);
-  el("button","Ver placar",null,()=>result(win));
+  if(!free)return el("button","Ver placar",null,()=>result(win));
+  fanfare();
+  el("button","Revanche",null,()=>duel.game.play());
+  el("button","Voltar ao playground","op",playground);
 }
 const tag=p=>p.icon+" "+p.name;
 
@@ -199,6 +227,47 @@ function cronometro(){
     });
   };
   play();
+}
+
+function chimp(){
+  let size=4,who=0,ok=[];
+  const ready=()=>{
+    clear(tag(who?duel.b:duel.a));
+    el("p",size+" números. Toque no 1 e siga a ordem.");
+    el("button","Estou pronto",null,play);
+  };
+  const play=()=>{
+    clear(tag(who?duel.b:duel.a));
+    const msg=el("p","Decore e toque no 1."),grid=el("div",null,"chimp");
+    const spots=[...Array(25).keys()].sort(()=>Math.random()-.5).slice(0,size);
+    const cells=Array.from({length:25},()=>el("button","",null,null,grid));
+    let next=1,done=false;
+    cells.forEach((c,i)=>{
+      const n=spots.indexOf(i)+1;
+      if(!n){c.style.visibility="hidden";return}
+      c.textContent=n;
+      c.onclick=()=>{
+        if(done)return;
+        const right=n===next;
+        beep(right?300+next*60:150,.1);
+        if(right){
+          c.style.visibility="hidden";
+          if(next===1)cells.forEach(x=>x.classList.add("hide"));
+          if(++next<=size)return;
+        }
+        done=true;ok[who]=right;msg.textContent=right?"Acertou!":"Errou!";
+        cells.forEach(x=>x.classList.remove("hide"));
+        setTimeout(after,1200);
+      };
+    });
+  };
+  const after=()=>{
+    if(!who){who=1;return ready()}
+    if(ok[0]!==ok[1])return finish(ok[0]?duel.a:duel.b,"Decidido com "+size+" números.");
+    if(ok[0])size++;
+    who=0;ready();
+  };
+  ready();
 }
 
 function arena(){
@@ -298,7 +367,8 @@ function conta(){
 
 function result(win){
   const before=new Map(players.map(p=>[p,p.coins]));
-  win.coins+=20;
+  const bonus=Math.floor(bets.filter(b=>b.pick===win).reduce((t,b)=>t+b.value,0)/2);
+  win.coins+=bonus;
   bets.forEach(b=>b.p.coins+=b.pick===win?b.value:-b.value);
   const broke=players.filter(p=>p.coins<=0);
   broke.forEach(p=>p.coins=10);
@@ -316,6 +386,7 @@ function result(win){
     if(step<20)setTimeout(count,70);else{coin(.1);next()}
   };
   const next=()=>{
+    el("p",win.name+" ganhou "+bonus+" moedas de bônus (50% do que apostaram nele).");
     if(broke.length)el("p",broke.map(p=>p.name).join(", ")+" zerou e ganhou 10 moedas para continuar.");
     if(round<rounds)return el("button","Próximo turno",null,()=>{round++;roulette()});
     const top=Math.max(...players.map(p=>p.coins));
