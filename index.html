@@ -76,7 +76,7 @@ const DUELOS=[
 {nome:"🥁 Mestre do ritmo",regra:"Um de cada vez: ouça as batidas e continue no mesmo ritmo depois que o som parar. O menor erro vence.",play:ritmo},
 {nome:"🐾 Quantos bichos?",regra:"Olhem os bichos por 3 segundos. Cada um chuta o total em segredo. O mais próximo vence.",play:contagem},
 {nome:"⭕ Desenho cego",regra:"Um de cada vez: desenhe um círculo com o dedo, num traço só, sem ver o risco. O mais redondo vence.",play:desenho},
-{nome:"🎯 Meio exato",regra:"Um de cada vez: marque o centro de 3 figuras. Quem chegar mais perto na média vence.",play:meio}
+{nome:"🎯 Meio exato",regra:"Um de cada vez: arraste a bolinha até o centro de 3 figuras. Quem chegar mais perto na média vence.",play:meio}
 ];
 const BICHOS=["🦁","🐸","🐼","🦊","🐵","🐷","🐯","🐨","🐙","🦄","🐔","🐺"];
 const app=document.getElementById("app");
@@ -112,12 +112,64 @@ function celebrate(p,title){
   el("b",p.icon,null,null,box);
   el("h2",p.name+" "+title,null,null,box);
   el("span","Toque para continuar",null,null,box);
-  confetti();fanfare();
+  confetti();fanfare();cheer();
   const born=performance.now();
   const close=()=>box.remove();
   // ignora o toque que acabou de encerrar o duelo
   box.onclick=()=>{if(performance.now()-born>600)close()};
   setTimeout(close,2800);
+}
+
+// som opcional: se existir "comemoracao.mp3" ao lado do index.html, ele toca no lugar do som sintetizado
+let somArquivo;
+try{
+  audio=new (window.AudioContext||window.webkitAudioContext)();
+  fetch("comemoracao.mp3")
+    .then(r=>r.ok?r.arrayBuffer():Promise.reject())
+    .then(dados=>audio.decodeAudioData(dados,b=>somArquivo=b,()=>{}))
+    .catch(()=>{});
+}catch(e){}
+
+// palmas e "êêê!" da galera
+function cheer(){
+  try{
+    audio.resume();
+    const t=audio.currentTime;
+    if(somArquivo){
+      const src=audio.createBufferSource(),g=audio.createGain();
+      src.buffer=somArquivo;
+      g.gain.setValueAtTime(1,t+4);g.gain.linearRampToValueAtTime(0,t+5); // no máximo 5 segundos
+      src.connect(g);g.connect(audio.destination);src.start(t);src.stop(t+5);
+      return;
+    }
+    // cada palma é um estalo curto de ruído
+    const noise=audio.createBuffer(1,audio.sampleRate*.05,audio.sampleRate),data=noise.getChannelData(0);
+    for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(audio.sampleRate*.008));
+    for(let i=0;i<220;i++){
+      const src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain(),when=Math.random()*2.6;
+      src.buffer=noise;f.type="bandpass";f.frequency.value=900+Math.random()*1600;f.Q.value=.9;
+      g.gain.value=(.4+Math.random()*.5)*Math.min(1,(2.7-when)/1.2);
+      src.connect(f);f.connect(g);g.connect(audio.destination);src.start(t+when);
+    }
+    // várias vozes gritando "êêê", com o tom subindo
+    for(let i=0;i<9;i++){
+      const o=audio.createOscillator(),g=audio.createGain(),lfo=audio.createOscillator(),depth=audio.createGain();
+      const pitch=180+Math.random()*220,start=t+Math.random()*.2,end=start+1+Math.random()*.6;
+      o.type="sawtooth";
+      o.frequency.setValueAtTime(pitch,start);o.frequency.linearRampToValueAtTime(pitch*1.35,start+.3);
+      o.frequency.linearRampToValueAtTime(pitch*1.15,end);
+      lfo.frequency.value=4+Math.random()*3;depth.gain.value=pitch*.03;lfo.connect(depth);depth.connect(o.frequency);
+      g.gain.setValueAtTime(.001,start);g.gain.exponentialRampToValueAtTime(.12,start+.15);
+      g.gain.exponentialRampToValueAtTime(.001,end);
+      // dois filtros dão o formato da vogal "ê"
+      [500,1900].forEach(hz=>{
+        const f=audio.createBiquadFilter();f.type="bandpass";f.frequency.value=hz;f.Q.value=4;
+        o.connect(f);f.connect(g);
+      });
+      g.connect(audio.destination);
+      o.start(start);o.stop(end);lfo.start(start);lfo.stop(end);
+    }
+  }catch(e){}
 }
 
 function el(tag,text,cls,click,parent=app){
@@ -674,17 +726,18 @@ function meio(){
   let who=0,k=0;
   const ready=()=>{
     clear(tag(who?duel.b:duel.a));
-    el("p","3 figuras. Toque no centro de cada uma e confirme.");
+    el("p","3 figuras. Arraste o dedo para levar a bolinha ao centro e confirme.");
     el("button","Estou pronto",null,play);
   };
   const play=()=>{
     clear(tag(who?duel.b:duel.a));
     const s=shapes[k];
-    el("p",(k+1)+" de 3: marque o centro ("+s.kind+").");
+    el("p",(k+1)+" de 3: centro ("+s.kind+"). Arraste em qualquer canto do quadro.");
     const {c,g,pos}=canvas();
     c.style.touchAction="none";
-    let mark;
-    const draw=()=>{g.clearRect(0,0,300,300);line(g,s.pts,"#fff");if(mark)dot(g,mark,"#ffe54a")};
+    // a bolinha começa embaixo e anda junto com o dedo, sem precisar ficar sob ele
+    let mark=[150,280],last,id;
+    const draw=()=>{g.clearRect(0,0,300,300);line(g,s.pts,"#fff");dot(g,mark,"#ffe54a",5)};
     draw();
     const ok=el("button","Confirmar",null,()=>{
       marks[who].push(mark);
@@ -694,26 +747,26 @@ function meio(){
       reveal();
     });
     ok.disabled=true;
-    c.onpointerdown=c.onpointermove=e=>{
-      if(e.type==="pointermove"&&!e.buttons)return;
-      mark=pos(e);ok.disabled=false;draw();
+    c.onpointerdown=e=>{
+      if(last)return;
+      id=e.pointerId;c.setPointerCapture(id);last=pos(e);
     };
+    c.onpointermove=e=>{
+      if(!last||e.pointerId!==id)return;
+      const now=pos(e),move=(v,i)=>Math.min(300,Math.max(0,v+now[i]-last[i]));
+      mark=mark.map(move);last=now;ok.disabled=false;draw();
+    };
+    c.onpointerup=c.onpointercancel=e=>{if(e.pointerId===id)last=null};
   };
   const reveal=()=>{
-    clear("🎯 Onde era o meio");
-    el("p","Branco: centro certo. Amarelo: "+tag(duel.a)+". Azul: "+tag(duel.b)+".");
-    shapes.forEach((s,i)=>{
-      const {c,g}=canvas();
-      c.style.maxWidth="16rem";
-      line(g,s.pts,"#aa93e0");
-      dot(g,s.center,"#fff",7);dot(g,marks[0][i],"#ffe54a",5);dot(g,marks[1][i],"#4cd3ff",5);
-    });
-    // erro médio em % da largura de cada figura
-    const [x,y]=marks.map(m=>(m.reduce((t,p,i)=>t+Math.hypot(p[0]-shapes[i].center[0],p[1]-shapes[i].center[1])/shapes[i].size,0)/3*100).toFixed(1));
-    const info="Erro médio. "+tag(duel.a)+": "+x+"% | "+tag(duel.b)+": "+y+"%";
-    el("p",info);
-    if(x===y){el("p","Empate!");el("button","Repetir",null,meio);return}
-    el("button","Ver vencedor",null,()=>finish(+x<+y?duel.a:duel.b,info));
+    // precisão: 100% no centro exato, 0% a partir da distância do centro até a borda (metade da largura)
+    const [x,y]=marks.map(m=>(m.reduce((t,p,i)=>{
+      const off=Math.hypot(p[0]-shapes[i].center[0],p[1]-shapes[i].center[1])/(shapes[i].size/2);
+      return t+Math.max(0,100-off*100);
+    },0)/3).toFixed(2));
+    const info="Precisão. "+tag(duel.a)+": "+x+"% | "+tag(duel.b)+": "+y+"%";
+    if(x===y){clear("Empate!");el("p",info);el("button","Repetir",null,meio);return}
+    finish(+x>+y?duel.a:duel.b,info);
   };
   ready();
 }
