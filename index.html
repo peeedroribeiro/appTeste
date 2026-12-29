@@ -30,12 +30,25 @@ button:disabled{opacity:.45}
 .pop b{animation:pop .5s}
 @keyframes pop{50%{transform:scale(1.35) rotate(8deg)}}
 p{text-align:center}
+button,.half{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.arena{position:fixed;inset:0;display:flex;flex-direction:column;gap:6px;background:var(--bg);padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.half{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1rem;background:var(--card);font-size:1.6rem;text-align:center;padding:1rem}
+.half:first-child{transform:rotate(180deg)}
+.ops{display:flex;gap:.5rem;width:100%;max-width:28rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.grid button{height:9rem;opacity:.45}
+.grid button.on{opacity:1;border-color:#fff}
 </style>
 </head>
 <body>
 <main id="app"></main>
 <script>
-const DUELOS=["Pedra, papel e tesoura (melhor de 3)","Guerra de encarar: quem rir ou piscar primeiro perde","Quem fala mais marcas de carro em 15 segundos","Equilíbrio num pé só: quem encostar o outro pé perde","Par ou ímpar (melhor de 5)"];
+const DUELOS=[
+{nome:"⏱️ Cronômetro cego",regra:"Um de cada vez: pare o relógio o mais perto de 10 segundos, sem ver o tempo.",play:cronometro},
+{nome:"⚡ Reflexo relâmpago",regra:"Celular entre os dois. Toque na sua metade quando ficar verde. Queimou a largada, perdeu.",play:reflexo},
+{nome:"🎨 Memória de cores",regra:"Um de cada vez: repita a sequência, que vai crescendo. Quem errar onde o outro acertou perde.",play:memoria},
+{nome:"➗ Conta rápida",regra:"Celular entre os dois. Primeiro a acertar ganha o ponto, errou fica de fora da conta. Vence quem fizer 3.",play:conta}
+];
 const BICHOS=["🦁","🐸","🐼","🦊","🐵","🐷","🐯","🐨","🐙","🦄","🐔","🐺"];
 const app=document.getElementById("app");
 let players=[],rounds=2,round,duel,bets,turn,deck,audio;
@@ -111,7 +124,7 @@ function roulette(){
   const mix=[...players].sort(()=>Math.random()-.5).sort((a,b)=>a.duels-b.duels);
   const [a,b]=mix;a.duels++;b.duels++;
   if(!deck.length)deck=[...DUELOS].sort(()=>Math.random()-.5);
-  duel={a,b,text:deck.pop()};
+  duel={a,b,game:deck.pop()};
   const go=el("button","🎰 Girar a roleta",null,()=>{
     go.disabled=true;
     let n=0;
@@ -125,7 +138,8 @@ function roulette(){
       if(n<28)return setTimeout(spin,60+n*n/3);
       show(cards[1],b);cards[1].d.className="pop";fanfare();
       go.remove();
-      el("p","Desafio: "+duel.text);
+      el("h2",duel.game.nome);
+      el("p",duel.game.regra);
       el("button","Fazer apostas",null,()=>{bets=[];turn=0;betting()});
     };
     spin();
@@ -155,10 +169,131 @@ function betting(){
 function fight(){
   clear("Valendo!");
   const c=versus();show(c[0],duel.a);show(c[1],duel.b);
-  el("p",duel.text);
+  el("h2",duel.game.nome);
+  el("p",duel.game.regra);
   bets.forEach(b=>row(b.p,b.p.name+" apostou "+b.value+" em "+b.pick.name));
-  el("p","Depois do duelo, toque em quem venceu:");
-  [duel.a,duel.b].forEach(d=>el("button",d.icon+" "+d.name,null,()=>result(d)));
+  el("button","Começar duelo",null,()=>duel.game.play());
+}
+function finish(win,info){
+  clear(win.icon+" "+win.name+" venceu o duelo!");
+  el("p",info);
+  el("button","Ver placar",null,()=>result(win));
+}
+const tag=p=>p.icon+" "+p.name;
+
+function cronometro(){
+  const times=[];
+  const play=()=>{
+    const p=times.length?duel.b:duel.a;
+    clear(tag(p));
+    el("p","Toque para iniciar e toque de novo quando achar que deu 10 segundos.");
+    let t0;
+    const btn=el("button","Iniciar",null,()=>{
+      if(!t0){t0=performance.now();btn.textContent="Parar";return}
+      times.push((performance.now()-t0)/1000);
+      if(times.length<2)return play();
+      const [x,y]=times.map(t=>Math.abs(t-10));
+      const info=tag(duel.a)+": "+times[0].toFixed(2)+" s | "+tag(duel.b)+": "+times[1].toFixed(2)+" s";
+      if(x===y){times.length=0;clear("Empate!");el("p",info);el("button","Repetir",null,play);return}
+      finish(x<y?duel.a:duel.b,info);
+    });
+  };
+  play();
+}
+
+function arena(){
+  clear();
+  const box=el("div",null,"arena");
+  const half=p=>{
+    const d=el("div",null,"half",null,box);
+    el("b",tag(p),null,null,d);
+    return {p,d,msg:el("span","",null,null,d),ops:el("div",null,"ops",null,d)};
+  };
+  return [half(duel.a),half(duel.b)];
+}
+
+function reflexo(){
+  const h=arena();
+  let green=0,done=false;
+  h.forEach(x=>{x.d.style.background="#b3122f";x.msg.textContent="Espere o verde..."});
+  const timer=setTimeout(()=>{
+    green=performance.now();beep(880,.2);
+    h.forEach(x=>{x.d.style.background="#0a7d32";x.msg.textContent="TOQUE!"});
+  },2000+Math.random()*3000);
+  h.forEach((x,i)=>x.d.onpointerdown=()=>{
+    if(done)return;
+    done=true;clearTimeout(timer);
+    if(green)finish(x.p,"Reação em "+Math.round(performance.now()-green)+" ms.");
+    else finish(h[1-i].p,x.p.name+" queimou a largada.");
+  });
+}
+
+function memoria(){
+  const cores=["#e5383b","#2b9348","#1d6fe0","#f4b400"],notas=[262,330,392,523];
+  let size=3,who=0,ok=[];
+  const ready=()=>{
+    const p=who?duel.b:duel.a;
+    clear(tag(p));
+    el("p","Sequência de "+size+" cores. Olhe e repita.");
+    el("button","Estou pronto",null,play);
+  };
+  const play=()=>{
+    clear(tag(who?duel.b:duel.a));
+    const msg=el("p","Observe..."),grid=el("div",null,"grid");
+    const seq=Array.from({length:size},()=>Math.floor(Math.random()*4));
+    let pos=0,open=false;
+    const flash=i=>{
+      beep(notas[i],.25,0,"sine");pads[i].classList.add("on");
+      setTimeout(()=>pads[i].classList.remove("on"),300);
+    };
+    const pads=cores.map((c,i)=>{
+      const b=el("button","",null,null,grid);b.style.background=c;
+      b.onclick=()=>{
+        if(!open)return;
+        flash(i);
+        const right=seq[pos]===i;
+        if(right&&++pos<size)return;
+        open=false;ok[who]=right;msg.textContent=right?"Acertou!":"Errou!";
+        setTimeout(next,900);
+      };
+      return b;
+    });
+    seq.forEach((c,k)=>setTimeout(()=>flash(c),700+k*550));
+    setTimeout(()=>{open=true;msg.textContent="Sua vez!"},700+size*550);
+  };
+  const next=()=>{
+    if(!who){who=1;return ready()}
+    if(ok[0]!==ok[1])return finish(ok[0]?duel.a:duel.b,"Decidido na sequência de "+size+" cores.");
+    if(ok[0])size++;
+    who=0;ready();
+  };
+  ready();
+}
+
+function conta(){
+  const h=arena(),score=[0,0];
+  const rnd=n=>Math.floor(Math.random()*n);
+  const ask=()=>{
+    const a=2+rnd(11),b=2+rnd(11),times=Math.random()<.5,r=times?a*b:a+b;
+    const opts=[r,r+1+rnd(3),r-1-rnd(3)].sort(()=>Math.random()-.5);
+    let done=false,out=0;
+    h.forEach((x,i)=>{
+      x.msg.textContent=a+(times?" × ":" + ")+b+" = ?  ("+score[i]+" pts)";
+      x.ops.innerHTML="";
+      let locked=false;
+      opts.forEach(v=>el("button",v,null,null,x.ops).onpointerdown=()=>{
+        if(done||locked)return;
+        if(v===r){
+          done=true;coin();score[i]++;x.msg.textContent="Ponto!";
+          setTimeout(()=>score[i]<3?ask():finish(x.p,"Placar: "+score[0]+" x "+score[1]),900);
+        }else{
+          locked=true;beep(150,.2);x.msg.textContent="Errou!";
+          if(++out===2){done=true;setTimeout(ask,900)}
+        }
+      });
+    });
+  };
+  ask();
 }
 
 function result(win){
