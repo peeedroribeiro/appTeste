@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Jogo da Festa</title>
-<meta name="claude:search" content="Jogo de festa para um celular só: cadastre jogadores, sorteie um duelo 1x1, aposte moedas fictícias no vencedor e veja o placar. Uma rodada, tela roxa e amarela.">
+<meta name="claude:search" content="Jogo de festa para um celular só: cada jogador vira um animal, uma roleta sorteia duelos 1x1 e os outros apostam moedas fictícias. Com sons, placar animado e 2, 4 ou 6 turnos.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jogo da Festa">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
@@ -14,15 +14,21 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.4 system-ui,sans-serif}
 main{max-width:28rem;margin:auto;padding:1rem}
 h1,h2{font-family:Bungee,"Arial Black",sans-serif;font-weight:400;color:var(--hi);text-align:center;line-height:1.2}
-input,button{font:inherit;width:100%;min-height:3rem;border-radius:.75rem;border:2px solid transparent;padding:.5rem 1rem;margin:.3rem 0}
+input,button{font:inherit;width:100%;min-height:3rem;border-radius:.75rem;border:3px solid transparent;padding:.4rem 1rem;margin:.3rem 0}
 input{background:#fff;color:var(--ink)}
 button{background:var(--hi);color:var(--ink);font-weight:700}
 button.op{background:var(--card);color:var(--fg)}
 button.sel{border-color:var(--hi)}
 button:disabled{opacity:.45}
-.row{display:flex;gap:.5rem;justify-content:space-between;align-items:center;background:var(--card);border-radius:.75rem;padding:.4rem 1rem;margin:.4rem 0}
-.row span{overflow-wrap:anywhere}
-.row button{width:auto;min-height:2.5rem;margin:0}
+.row{display:flex;gap:.6rem;align-items:center;background:var(--card);border-radius:.75rem;padding:.3rem .8rem;margin:.4rem 0}
+.row span{flex:1;overflow-wrap:anywhere}
+.row i{font-style:normal;font-size:2rem}
+.row button{width:auto;margin:0}
+.vs{display:flex;gap:.6rem;align-items:center;text-align:center}
+.vs div{flex:1;min-width:0;background:var(--card);border-radius:1rem;padding:1rem .3rem;overflow-wrap:anywhere}
+.vs b{display:block;font-size:5rem;line-height:1.2}
+.pop b{animation:pop .5s}
+@keyframes pop{50%{transform:scale(1.35) rotate(8deg)}}
 p{text-align:center}
 </style>
 </head>
@@ -30,95 +36,160 @@ p{text-align:center}
 <main id="app"></main>
 <script>
 const DUELOS=["Pedra, papel e tesoura (melhor de 3)","Guerra de encarar: quem rir ou piscar primeiro perde","Quem fala mais marcas de carro em 15 segundos","Equilíbrio num pé só: quem encostar o outro pé perde","Par ou ímpar (melhor de 5)"];
+const BICHOS=["🦁","🐸","🐼","🦊","🐵","🐷","🐯","🐨","🐙","🦄","🐔","🐺"];
 const app=document.getElementById("app");
-let players=[],duel,bets,turn,pick;
+let players=[],rounds=2,round,duel,bets,turn,deck,audio;
 
-function el(tag,text,cls,onclick){
+function beep(f,t=.08,delay=0,type="square"){
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),s=audio.currentTime+delay;
+    o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(.12,s);g.gain.exponentialRampToValueAtTime(.001,s+t);
+    o.connect(g);g.connect(audio.destination);o.start(s);o.stop(s+t);
+  }catch(e){}
+}
+const coin=(d=0)=>{beep(988,.07,d);beep(1319,.18,d+.07)};
+const fanfare=()=>[523,659,784,1047].forEach((f,i)=>beep(f,.2,i*.12,"triangle"));
+
+function el(tag,text,cls,click,parent=app){
   const e=document.createElement(tag);
-  if(text)e.textContent=text;
+  if(text!=null)e.textContent=text;
   if(cls)e.className=cls;
-  if(onclick)e.onclick=onclick;
-  app.append(e);return e;
+  if(click)e.onclick=()=>{beep(440,.05);click()};
+  parent.append(e);return e;
 }
-function row(text,extra){
-  const d=el("div",null,"row"),s=document.createElement("span");
-  s.textContent=text;d.append(s);if(extra)d.append(extra);
+function clear(title){app.innerHTML="";scrollTo(0,0);if(title)el("h2",title)}
+function row(p,text){
+  const d=el("div",null,"row");
+  el("i",p.icon,null,null,d);
+  const s=el("span",text,null,null,d);
+  return {d,s};
 }
+function versus(){
+  const v=el("div",null,"vs");
+  const card=()=>{const d=el("div",null,"",null,v);return {d,i:el("b","❓",null,null,d),n:el("span","?",null,null,d)}};
+  const a=card();el("strong","VS",null,null,v);
+  return [a,card()];
+}
+const show=(c,p)=>{c.i.textContent=p.icon;c.n.textContent=p.name};
 
-function setup(){
-  app.innerHTML="";
+function setup(msg){
+  clear();
   el("h1","Jogo da Festa");
   const i=el("input");i.placeholder="Nome do jogador";i.maxLength=20;
   const add=()=>{
     const n=i.value.trim();
     if(!n)return;
-    if(players.some(p=>p.name.toLowerCase()===n.toLowerCase())){alertMsg.textContent="Esse nome já está na lista.";return}
-    players.push({name:n,coins:100});setup();app.querySelector("input").focus();
+    if(players.some(p=>p.name.toLowerCase()===n.toLowerCase()))return setup("Esse nome já está na lista.");
+    if(players.length>=BICHOS.length)return setup("Máximo de 12 jogadores.");
+    const free=BICHOS.filter(b=>!players.some(p=>p.icon===b));
+    players.push({name:n,icon:free[Math.floor(Math.random()*free.length)]});
+    coin();setup();app.querySelector("input").focus();
   };
   i.onkeydown=e=>{if(e.key==="Enter")add()};
   el("button","Adicionar jogador",null,add);
-  const alertMsg=el("p");
+  if(msg)el("p",msg);
   players.forEach((p,k)=>{
-    const x=document.createElement("button");x.textContent="Remover";x.className="op";
-    x.onclick=()=>{players.splice(k,1);setup()};
-    row(p.name,x);
+    const r=row(p,p.name);
+    el("button","Remover","op",()=>{players.splice(k,1);setup()},r.d);
   });
-  const go=el("button",players.length<3?"Adicione pelo menos 3 jogadores":"Sortear duelo",null,start);
-  go.disabled=players.length<3;
+  el("p","Quantos turnos?");
+  [2,4,6].forEach(n=>el("button",n+" turnos",n===rounds?"op sel":"op",()=>{rounds=n;setup()}));
+  el("button",players.length<3?"Adicione pelo menos 3 jogadores":"Começar o jogo",null,newGame).disabled=players.length<3;
 }
 
-function start(){
-  players.forEach(p=>p.coins=100);
-  const mix=[...players].sort(()=>Math.random()-.5);
-  duel={a:mix[0],b:mix[1],text:DUELOS[Math.floor(Math.random()*DUELOS.length)]};
-  bets=[];turn=0;pick=null;
-  app.innerHTML="";
-  el("h2",duel.a.name+" x "+duel.b.name);
-  el("p",duel.text);
-  el("button","Começar apostas",null,betting);
+function newGame(){
+  players.forEach(p=>{p.coins=100;p.duels=0});
+  round=1;deck=[];roulette();
+}
+
+function roulette(){
+  clear("Turno "+round+" de "+rounds);
+  const cards=versus();
+  const mix=[...players].sort(()=>Math.random()-.5).sort((a,b)=>a.duels-b.duels);
+  const [a,b]=mix;a.duels++;b.duels++;
+  if(!deck.length)deck=[...DUELOS].sort(()=>Math.random()-.5);
+  duel={a,b,text:deck.pop()};
+  const go=el("button","🎰 Girar a roleta",null,()=>{
+    go.disabled=true;
+    let n=0;
+    const spin=()=>{
+      n++;
+      const x=Math.floor(Math.random()*players.length);
+      if(n<18)show(cards[0],players[x]);
+      if(n<28)show(cards[1],players[(x+1)%players.length]);
+      beep(300+(n%5)*80,.05);
+      if(n===18){show(cards[0],a);cards[0].d.className="pop";coin()}
+      if(n<28)return setTimeout(spin,60+n*n/3);
+      show(cards[1],b);cards[1].d.className="pop";fanfare();
+      go.remove();
+      el("p","Desafio: "+duel.text);
+      el("button","Fazer apostas",null,()=>{bets=[];turn=0;betting()});
+    };
+    spin();
+  });
 }
 
 function betting(){
   const list=players.filter(p=>p!==duel.a&&p!==duel.b),p=list[turn];
-  app.innerHTML="";
-  el("h2","Vez de "+p.name);
+  clear(p.icon+" Vez de "+p.name);
   el("p","Você tem "+p.coins+" moedas. Quem ganha?");
-  const btns=[duel.a,duel.b].map(d=>el("button",d.name,"op",()=>{
-    pick=d;btns.forEach(b=>b.classList.remove("sel"));
-    btns[d===duel.a?0:1].classList.add("sel");ok.disabled=false;
+  let pick,value=Math.min(10,p.coins);
+  const picks=[duel.a,duel.b].map(d=>el("button",d.icon+" "+d.name,"op",()=>{
+    pick=d;picks.forEach((x,i)=>x.classList.toggle("sel",d===[duel.a,duel.b][i]));ok.disabled=false;
   }));
   el("p","Quantas moedas?");
-  let value=10;
-  const vals=[10,25,50,100].map(v=>el("button",String(v),v===10?"op sel":"op",()=>{
-    value=v;vals.forEach(b=>b.classList.toggle("sel",b.textContent==v));
+  const opts=[...new Set([10,25,50,p.coins].filter(v=>v<=p.coins))];
+  const vals=opts.map(v=>el("button",v===p.coins?"Tudo ("+v+")":v+" moedas",v===value?"op sel":"op",()=>{
+    value=v;vals.forEach((x,i)=>x.classList.toggle("sel",opts[i]===v));coin();
   }));
   const ok=el("button","Confirmar aposta",null,()=>{
-    bets.push({p,pick,value});turn++;pick=null;
+    bets.push({p,pick,value});coin();turn++;
     turn<list.length?betting():fight();
-    scrollTo(0,0);
   });
   ok.disabled=true;
 }
 
 function fight(){
-  app.innerHTML="";
-  el("h2","Valendo!");
+  clear("Valendo!");
+  const c=versus();show(c[0],duel.a);show(c[1],duel.b);
   el("p",duel.text);
-  bets.forEach(b=>row(b.p.name+" apostou "+b.value+" em "+b.pick.name));
+  bets.forEach(b=>row(b.p,b.p.name+" apostou "+b.value+" em "+b.pick.name));
   el("p","Depois do duelo, toque em quem venceu:");
-  el("button",duel.a.name,null,()=>result(duel.a));
-  el("button",duel.b.name,null,()=>result(duel.b));
+  [duel.a,duel.b].forEach(d=>el("button",d.icon+" "+d.name,null,()=>result(d)));
 }
 
 function result(win){
+  const before=new Map(players.map(p=>[p,p.coins]));
   win.coins+=20;
   bets.forEach(b=>b.p.coins+=b.pick===win?b.value:-b.value);
-  app.innerHTML="";
-  el("h2",win.name+" venceu!");
-  el("p",win.name+" ganhou 20 moedas de bônus.");
-  [...players].sort((a,b)=>b.coins-a.coins).forEach(p=>row(p.name+": "+p.coins+" moedas"));
-  el("button","Jogar de novo",null,start);
-  el("button","Editar jogadores","op",setup);
+  const broke=players.filter(p=>p.coins<=0);
+  broke.forEach(p=>p.coins=10);
+  clear(win.icon+" "+win.name+" venceu!");
+  fanfare();
+  const rows=[...players].sort((a,b)=>b.coins-a.coins).map(p=>({p,...row(p,"")}));
+  let step=0;
+  const count=()=>{
+    step++;
+    rows.forEach(({p,s})=>{
+      const old=before.get(p),now=Math.round(old+(p.coins-old)*step/20),diff=p.coins-old;
+      s.textContent=p.name+": "+now+" 🪙 ("+(diff>0?"+":"")+diff+")";
+    });
+    beep(1200+step*30,.04);
+    if(step<20)setTimeout(count,70);else{coin(.1);next()}
+  };
+  const next=()=>{
+    if(broke.length)el("p",broke.map(p=>p.name).join(", ")+" zerou e ganhou 10 moedas para continuar.");
+    if(round<rounds)return el("button","Próximo turno",null,()=>{round++;roulette()});
+    const top=Math.max(...players.map(p=>p.coins));
+    el("h2","🏆 "+players.filter(p=>p.coins===top).map(p=>p.icon+" "+p.name).join(" e "));
+    fanfare();
+    el("button","Jogar de novo",null,newGame);
+    el("button","Editar jogadores","op",()=>setup());
+  };
+  setTimeout(count,600);
 }
 setup();
 </script>
